@@ -17,7 +17,7 @@ typedef enum {
 } op_type;
 
 typedef enum { PAT_NONE, PAT_STRIPES, PAT_DOTS, PAT_CHECKS, PAT_GRID } pat_type;
-typedef enum { LAYER_BACK, LAYER_MID, LAYER_FRONT } prop_layer;
+typedef enum { LAYER_BACK, LAYER_FRONT } prop_layer;   /* behind / in front of the figure */
 typedef enum { ANCHOR_SEAT, ANCHOR_LIE, ANCHOR_TOP, ANCHOR_HOLD, ANCHOR_COUNT } anchor_id;
 
 typedef struct {
@@ -39,6 +39,7 @@ typedef struct {
     color   pcol;
     float   psize;
     float   rot;             /* degrees, rotates the op around its own center */
+    prop_layer layer;        /* which pass draws this op */
 } drawop;
 
 typedef struct prop {
@@ -46,7 +47,7 @@ typedef struct prop {
     vec2       pos;           /* world position of the origin (bottom center), screen pixels */
     float      scale;
     float      alpha;
-    prop_layer layer;
+    prop_layer layer;         /* layer applied to ops parsed from now on */
     int        facing;        /* +1 / -1: direction the "front" of the object looks at */
     drawop    *ops;
     int        nops;
@@ -77,7 +78,7 @@ vec2  prop_to_world(const prop *p, vec2 local);
 vec2  prop_anchor_world(const prop *p, anchor_id a);
 void  prop_world_bbox(const prop *p, float *x0, float *y0, float *x1, float *y1);
 bool  prop_hit(const prop *p, float x, float y);
-void  prop_draw(cairo_t *cr, const prop *p);
+void  prop_draw(cairo_t *cr, const prop *p, prop_layer pass);
 
 void  propset_init(propset *ps);
 void  propset_clear(propset *ps);

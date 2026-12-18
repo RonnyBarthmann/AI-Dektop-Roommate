@@ -61,7 +61,7 @@ prop *prop_new(const char *name)
     if (j == 0) str_copy(p->name, sizeof p->name, "thing");
     p->scale = 1.0f;
     p->alpha = 1.0f;
-    p->layer = LAYER_MID;
+    p->layer = LAYER_BACK;
     p->facing = 1;
     p->minx = p->miny = 1e9f;
     p->maxx = p->maxy = -1e9f;
@@ -163,7 +163,7 @@ bool prop_parse_line(prop *p, const char *line_in)
     if (str_ieq(cmd, "layer") && nt >= 2) {
         if (str_ieq(tok[1], "back") || str_ieq(tok[1], "behind")) p->layer = LAYER_BACK;
         else if (str_ieq(tok[1], "front") || str_ieq(tok[1], "over") || str_ieq(tok[1], "top")) p->layer = LAYER_FRONT;
-        else p->layer = LAYER_MID;
+        else p->layer = LAYER_BACK;
         return true;
     }
     if (str_ieq(cmd, "facing") && nt >= 2) {
@@ -203,6 +203,7 @@ bool prop_parse_line(prop *p, const char *line_in)
     op.alpha = 1.0f;
     op.size = 20.0f;
     op.gangle = 90.0f;
+    op.layer = p->layer;
 
     /* leading numbers */
     float nums[MAX_PROP_POINTS * 2];
@@ -280,9 +281,14 @@ bool prop_parse_line(prop *p, const char *line_in)
         bbox_add(p, op.p[0] - pad, op.p[1] - pad); bbox_add(p, op.p[2] + pad, op.p[3] + pad);
         bbox_add(p, op.p[0] + pad, op.p[1] + pad); bbox_add(p, op.p[2] - pad, op.p[3] - pad); break;
     case OP_CURVE:
-        for (int i = 0; i < 8; i += 2) bbox_add(p, op.p[i], op.p[i + 1]); break;
+        for (int i = 0; i < 8; i += 2) bbox_add(p, op.p[i], op.p[i + 1]);
+        break;
     case OP_POLY:
-        for (int i = 0; i < op.npts; i++) bbox_add(p, op.pts[i].x - pad, op.pts[i].y - pad), bbox_add(p, op.pts[i].x + pad, op.pts[i].y + pad); break;
+        for (int i = 0; i < op.npts; i++) {
+            bbox_add(p, op.pts[i].x - pad, op.pts[i].y - pad);
+            bbox_add(p, op.pts[i].x + pad, op.pts[i].y + pad);
+        }
+        break;
     case OP_TEXT:
         bbox_add(p, op.p[0], op.p[1] - op.size * 0.25f);
         bbox_add(p, op.p[0] + op.size * 0.6f * (float)strlen(op.text), op.p[1] + op.size); break;
@@ -424,7 +430,7 @@ static void op_path(cairo_t *cr, const drawop *op)
     }
 }
 
-void prop_draw(cairo_t *cr, const prop *p)
+void prop_draw(cairo_t *cr, const prop *p, prop_layer pass)
 {
     float wob = p->wobble * sinf(p->wobble_t * 22.0f) * 0.06f;
     cairo_save(cr);
@@ -433,6 +439,7 @@ void prop_draw(cairo_t *cr, const prop *p)
     cairo_scale(cr, p->scale, -p->scale);          /* local y points up */
     for (int i = 0; i < p->nops; i++) {
         const drawop *op = &p->ops[i];
+        if (op->layer != pass) continue;
         float alpha = op->alpha * p->alpha;
         cairo_save(cr);
         if (op->rot != 0.0f) {

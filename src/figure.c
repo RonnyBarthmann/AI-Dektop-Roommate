@@ -25,13 +25,15 @@ static const posedef k_poses[] = {
     { "sad",        P(0, 0.14f, 0.30f, -0.04f, 0.04f,  0.10f, -0.10f,  -0.03f, 0.03f,  0, 0,      0, 0), EMO_SAD, true },
     { "shrug",      P(0, 0, 0.10f,     -0.65f, 0.65f, -0.95f, 0.95f,   -0.05f, 0.05f,  0, 0,      0, 0), 0, false },
     { "lean",       P(0, 0.22f, 0.05f, -0.10f, 0.40f,  0.20f, 0.30f,   -0.15f, 0.20f,  0, 0,      0, 0), 0, false },
+    { "dangle",     P(0, -0.04f, 0.10f, -2.30f, 2.30f, 0.30f, -0.30f,   0.10f, -0.08f, 0.35f, 0.25f, 0.3f, 0.3f), EMO_SURPRISED, true },
+    { "hold",       P(0, 0.02f, 0,     -0.14f, 0.85f,  0.10f, 1.10f,   -0.05f, 0.05f,  0, 0,      0, 0), 0, false },
 };
 #undef P
 #define NPOSES ((int)(sizeof k_poses / sizeof k_poses[0]))
 
 const char *figure_pose_names(void)
 {
-    return "stand sit sit_floor kneel lie sleep crouch hug_self arms_up point think hands_hips bow sad shrug lean";
+    return "stand sit sit_floor kneel lie sleep crouch hug_self arms_up point think hands_hips bow sad shrug lean hold dangle";
 }
 const char *figure_anim_names(void)
 {
