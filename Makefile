@@ -33,8 +33,10 @@ TESTBIN = build/test_parsers
 build:
 	mkdir -p build
 
-$(TESTBIN): tests/test_parsers.c $(SRC_CORE) | build
-	$(CC) $(CFLAGS) tests/test_parsers.c $(SRC_CORE) -o $@ $(shell pkg-config --libs --cflags cairo) -lm -pthread
+SRC_TEST = $(filter-out src/ui.c src/llm.c src/prompt.c src/world.c,$(SRC_CORE))
+
+$(TESTBIN): tests/test_parsers.c $(SRC_TEST) | build
+	$(CC) $(CFLAGS) tests/test_parsers.c $(SRC_TEST) -o $@ $(shell pkg-config --libs --cflags cairo) -lm -pthread
 
 build/figshot: tools/figshot.c src/figure.c src/figphys.c src/figdraw.c src/common.c | build
 	$(CC) $(CFLAGS) $^ -o $@ $(shell pkg-config --libs --cflags cairo) -lm
