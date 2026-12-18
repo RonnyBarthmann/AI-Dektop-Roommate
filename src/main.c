@@ -26,6 +26,7 @@ typedef struct {
     char   script[512];
     float  seconds;
     float  snap_every;
+    char   event[256];
     int    hw, hh;
     bool   mouse_set;
     float  mouse_x, mouse_y;
@@ -56,7 +57,8 @@ static void usage(const char *prog)
            "  --seconds <s>          simulated duration (default 5)\n"
            "  --snap-every <s>       also write numbered PNGs every <s> seconds\n"
            "  --size <W>x<H>         offscreen screen size (default 1280x720)\n"
-           "  --mouse <x%%>,<y%%>     simulated mouse pointer position\n\n"
+           "  --mouse <x%%>,<y%%>     simulated mouse pointer position\n"
+           "  --event <text>         headless + model: inject an event, e.g. 'user says: \"Hi\"'\n\n"
            "Interaction: stroke the head with the mouse, click to poke, drag to pick her up,\n"
            "double-click or right-click for the chat field / menu.\n", VERSION, prog);
 }
@@ -102,6 +104,7 @@ static bool parse_args(int argc, char **argv, options *o)
         else if (!strcmp(a, "--seconds")) { NEEDV; o->seconds = (float)atof(v); }
         else if (!strcmp(a, "--snap-every")) { NEEDV; o->snap_every = (float)atof(v); }
         else if (!strcmp(a, "--size")) { NEEDV; if (sscanf(v, "%dx%d", &o->hw, &o->hh) != 2) return false; }
+        else if (!strcmp(a, "--event")) { NEEDV; str_copy(o->event, sizeof o->event, v); }
         else if (!strcmp(a, "--mouse")) { NEEDV; if (sscanf(v, "%f,%f", &o->mouse_x, &o->mouse_y) != 2) return false; o->mouse_set = true; }
         else { fprintf(stderr, "unknown option '%s' (try --help)\n", a); return false; }
 #undef NEEDV
@@ -524,7 +527,7 @@ static bool select_model(options *o, char *host, int *port)
     return true;
 }
 
-static int run_headless(options *o)
+static int run_headless(options *o, const char *host, int port)
 {
     int W = o->hw, H = o->hh;
     cairo_surface_t *sf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, W, H);
@@ -548,11 +551,29 @@ static int run_headless(options *o)
         run_local(&a.w, sb.data ? sb.data : "");
         sb_free(&sb);
     }
+    if (!o->offline && o->model[0]) {
+        llm_config lc;
+        memset(&lc, 0, sizeof lc);
+        str_copy(lc.host, sizeof lc.host, host);
+        lc.port = port;
+        str_copy(lc.model, sizeof lc.model, o->model);
+        str_copy(lc.lang, sizeof lc.lang, o->lang);
+        lc.temperature = o->temperature;
+        lc.num_ctx = o->num_ctx;
+        lc.num_predict = 420;
+        lc.timeout_s = 90;
+        lc.screen_w = work.w;
+        lc.figure_h = (int)(170.0f * o->scale);
+        lc.dump = o->dump;
+        a.llm = llm_create(&lc, &a.w);
+        post_event(&a, o->event[0] ? o->event : "startup: the program was just started", true);
+    }
     const float dt = 1.0f / 30.0f;
     int frames = (int)(o->seconds / dt);
     int snap = o->snap_every > 0 ? (int)(o->snap_every / dt) : 0;
     int snapn = 0;
     for (int i = 0; i <= frames; i++) {
+        if (a.llm) sleep_ms(33);                       /* real time, so the model thread can answer */
         world_update(&a.w, dt);
         ui_update(&a.ui, &a.w, dt);
         bool last = i == frames;
@@ -584,6 +605,7 @@ static int run_headless(options *o)
         }
     }
     LOGI("headless done: %d commands executed", a.w.cmds_run);
+    llm_destroy(a.llm);
     world_destroy(&a.w);
     cairo_destroy(cr);
     cairo_surface_destroy(sf);
@@ -711,7 +733,7 @@ int main(int argc, char **argv)
     }
     if (o.headless_png[0]) {
         frand_seed(12345);
-        return run_headless(&o);
+        return run_headless(&o, host, port);
     }
 
     if (!o.offline && !o.model[0]) {
