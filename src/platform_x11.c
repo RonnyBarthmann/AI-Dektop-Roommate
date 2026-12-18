@@ -85,6 +85,7 @@ static void set_atoms_prop(plat *p, Atom prop, const char **names, int n)
 plat *plat_create(const plat_opts *opts)
 {
     setlocale(LC_ALL, "");
+    setlocale(LC_NUMERIC, "C");          /* keep "0.8" instead of "0,8": numbers go into JSON */
     XSetLocaleModifiers("");
     plat *p = xcalloc(1, sizeof *p);
     p->dpy = XOpenDisplay(NULL);

@@ -189,8 +189,11 @@ static bool do_request(llm *l, const char *user_msg)
     }
     sb_puts(&body, ",{\"role\":\"user\",\"content\":\"");
     sb_json_escape(&body, user_msg);
-    sb_printf(&body, "\"}],\"options\":{\"temperature\":%.2f,\"num_ctx\":%d,\"num_predict\":%d}}",
-              l->cfg.temperature, l->cfg.num_ctx, l->cfg.num_predict);
+    /* temperature written with integers: printf("%f") would emit a decimal comma in e.g. German locales
+     * and produce invalid JSON */
+    int t100 = (int)(clampf(l->cfg.temperature, 0.0f, 2.0f) * 100.0f + 0.5f);
+    sb_printf(&body, "\"}],\"options\":{\"temperature\":%d.%02d,\"num_ctx\":%d,\"num_predict\":%d}}",
+              t100 / 100, t100 % 100, l->cfg.num_ctx, l->cfg.num_predict);
 
     sb_clear(&l->reply);
     sb_clear(&l->partial);

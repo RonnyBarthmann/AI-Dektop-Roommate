@@ -6,6 +6,7 @@
 #include "platform.h"
 #include "http.h"
 #include <signal.h>
+#include <locale.h>
 
 #define VERSION "0.1.0"
 
@@ -720,6 +721,7 @@ static int run_desktop(options *o, const char *host, int port)
 
 int main(int argc, char **argv)
 {
+    setlocale(LC_NUMERIC, "C");          /* JSON and option parsing must never use a decimal comma */
     options o;
     if (!parse_args(argc, argv, &o)) return 2;
 
