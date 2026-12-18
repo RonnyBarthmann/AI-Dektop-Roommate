@@ -1,0 +1,5 @@
+build/
+*.o
+*.png
+!docs/*.png
+/ai-desktop-roommate
