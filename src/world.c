@@ -224,6 +224,7 @@ static bool exec(world *w, cmd *c)
         x = clamp_x(w, x);
         if (w->sitting_on) release_figure(w);
         ensure_standing(w);
+        figure_look_at(f, false, v2(0, 0));
         figure_walk_to(f, x, c->flag != 0);
         w->blk = BLK_WALK; w->blk_t = 0; w->blk_limit = 40.0f; w->blk_cmd = c;
         return true;
@@ -361,6 +362,7 @@ static bool exec_use_begin(world *w, cmd *c)
     if (str_ieq(m, "hold") || str_ieq(m, "grab") || str_ieq(m, "carry") || str_ieq(m, "take") || str_ieq(m, "pick")) {
         if (w->holding && w->holding != p) { w->holding->held = false; w->holding->pos.y = w->base_ground; }
         w->holding = p;
+        p->uses++;
         p->held = true;
         p->held_hand = 1;
         if (!w->sitting_on) figure_set_pose(&w->fig, "hold");
@@ -372,14 +374,22 @@ static bool exec_use_begin(world *w, cmd *c)
         for (int i = 0; i < p->nops; i++) p->ops[i].layer = LAYER_FRONT;
         if (w->covered_by && w->covered_by != p) w->covered_by->covering = false;
         w->covered_by = p;
+        p->uses++;
         p->covering = true;
         p->wobble = 0.8f;
         cmd_free(c);
         return false;
     }
-    /* sit / lie / sleep / stand_on need the figure to walk there first */
+    /* sit / lie / sleep / stand_on / look need the figure to walk there first */
+    bool look = str_ieq(m, "look") || str_ieq(m, "admire") || str_ieq(m, "watch") || str_ieq(m, "inspect") || str_ieq(m, "visit");
     float x = prop_to_world(p, p->anchor[str_ieq(m, "sit") || str_ieq(m, "sitting") ? ANCHOR_SEAT :
                                          (str_ieq(m, "lie") || str_ieq(m, "sleep") || str_ieq(m, "lay") ? ANCHOR_LIE : ANCHOR_TOP)]).x;
+    if (look) {                                        /* stand next to it, on the side we come from */
+        float x0, y0, x1, y1;
+        prop_world_bbox(p, &x0, &y0, &x1, &y1);
+        float gap = (28.0f + 40.0f * (1.0f + (float)(p->maxy - p->miny) / 200.0f)) * w->fig.scale / 1.4f;
+        x = w->fig.x < (x0 + x1) * 0.5f ? x0 - gap * 0.55f : x1 + gap * 0.55f;
+    }
     x = clamp_x(w, x);
     if (w->sitting_on) release_figure(w);
     ensure_standing(w);
@@ -402,7 +412,19 @@ static bool exec_use_update(world *w)
     const char *m = c->arg[1];
     if (w->blk_phase == 0) {
         if (!figure_arrived(f)) return true;
+        if (str_ieq(m, "look") || str_ieq(m, "admire") || str_ieq(m, "watch") || str_ieq(m, "inspect") || str_ieq(m, "visit")) {
+            float x0, y0, x1, y1;
+            prop_world_bbox(p, &x0, &y0, &x1, &y1);
+            figure_face_dir(f, (x0 + x1) * 0.5f > f->x ? 1 : -1);
+            figure_look_at(f, true, v2((x0 + x1) * 0.5f, (y0 + y1) * 0.5f));
+            figure_set_pose(f, (p->maxy - p->miny) * p->scale < 75.0f ? "crouch" : "stand");
+            if (f->emo == EMO_NEUTRAL) figure_set_emotion(f, "happy");
+            p->uses++;
+            p->wobble = 0.5f;
+            return false;                              /* done: the next commands (WAIT, SAY ...) play out while she looks */
+        }
         w->blk_phase = 1;
+        p->uses++;
         w->blk_t = 0;
         w->blk_limit = 6.0f;
         figure_play_anim(f, "jump", 1);                 /* hop up */
@@ -559,7 +581,7 @@ void world_describe(const world *w, strbuf *out)
     if (w->props.count == 0) sb_puts(out, " none");
     for (int i = 0; i < w->props.count; i++) {
         const prop *p = w->props.items[i];
-        sb_printf(out, " %s@%d%%", p->name, (int)world_x_to_pct(w, p->pos.x));
+        sb_printf(out, " %s@%d%%%s", p->name, (int)world_x_to_pct(w, p->pos.x), p->uses == 0 ? "(never used yet)" : "");
         bool any = false;
         for (int a = 0; a < ANCHOR_COUNT; a++) {
             if (!p->anchor_set[a]) continue;

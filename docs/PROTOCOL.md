@@ -35,7 +35,7 @@ Ereignisse: `startup`, `user says: "..."`, `petted head|body (n strokes)`, `poke
 | `WEAR <slot> <stil> [farbe] [farbe2]`, `COLOR <slot> <farbe>` | Kleidung | nein |
 | `PROP <name> [at=%] [scale=f]` … `END` | Objekt definieren | nein |
 | `PLACE`, `REMOVE` | Objekt bewegen/löschen | nein |
-| `USE <prop> sit|lie|sleep|stand_on|hold|cover` | mit Objekt interagieren | ja |
+| `USE <prop> sit|lie|sleep|stand_on|hold|cover|look` | mit Objekt interagieren (`look`: hingehen und betrachten) | ja |
 | `DROP`, `GETUP` | loslassen / aufstehen | nein |
 | `WAKE <s>` | gewünschte Zeit bis zum nächsten Eigenimpuls | nein |
 
@@ -48,3 +48,12 @@ Koordinaten in Pixeln, Ursprung = Mitte der Unterkante, y nach oben. Befehle: `r
 `arc cx cy r a0 a1`, `text x y "str" size=`. Attribute: `fill= stroke= sw= alpha= r= rot= lin=c1,c2[,winkel]
 pattern=stripes|dots|checks|grid,farbe,größe`. Steuerzeilen: `layer back|front`, `anchor seat|lie|top|hold x y`,
 `facing left|right`.
+
+## Initiative ("Leben")
+
+Modelle neigen zur Passivität, deshalb kommt die Initiative auch vom Programm: Nach jeder Antwort wartet das Programm
+14–36 s (oder die per `WAKE` gewünschte Zeit) und sendet dann `idle <n>s ...` mit einer konkreten IDEE
+(Fenster bauen und hinausschauen, Musik hören, lesen, Blumen betrachten ...) oder `random event: ...`
+(Blume sprießt, Paket kommt, Ball rollt herein ...). Objekte, die noch nie benutzt wurden, stehen im Weltzustand als
+`(never used yet)` und werden bevorzugt vorgeschlagen. Der System-Prompt verlangt, bei jedem Ereignis etwas Sichtbares
+zu tun und fortlaufend die eigene Umgebung zu bauen. Die Kontextgröße wird nicht erzwungen (`--ctx` optional).

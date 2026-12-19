@@ -45,7 +45,7 @@ static void usage(const char *prog)
            "  --lang <de|en>         language the pet speaks (default de)\n"
            "  --scale <f>            figure size factor (default 1.4 = about 240 px tall)\n"
            "  --temp <f>             sampling temperature (default 0.8)\n"
-           "  --ctx <n>              context window tokens (default 4096)\n"
+           "  --ctx <n>              context window tokens (default: whatever the server/model is configured with)\n"
            "  --offline              do not talk to a model, only idle behaviour\n"
            "  --dump                 print prompts and model output to stderr\n"
            "  --override             X11: use an override-redirect window (no window manager involvement)\n"
@@ -71,7 +71,7 @@ static bool parse_args(int argc, char **argv, options *o)
     str_copy(o->lang, sizeof o->lang, "de");
     o->scale = 1.4f;
     o->temperature = 0.8f;
-    o->num_ctx = 4096;
+    o->num_ctx = 0;                       /* 0 = use the server / model setting */
     o->seconds = 5;
     o->hw = 1280;
     o->hh = 720;
@@ -94,7 +94,7 @@ static bool parse_args(int argc, char **argv, options *o)
         else if (!strcmp(a, "--lang")) { NEEDV; str_copy(o->lang, sizeof o->lang, v); }
         else if (!strcmp(a, "--scale")) { NEEDV; o->scale = clampf((float)atof(v), 0.4f, 4.0f); }
         else if (!strcmp(a, "--temp")) { NEEDV; o->temperature = clampf((float)atof(v), 0.0f, 2.0f); }
-        else if (!strcmp(a, "--ctx")) { NEEDV; o->num_ctx = clampi(atoi(v), 1024, 131072); }
+        else if (!strcmp(a, "--ctx")) { NEEDV; o->num_ctx = atoi(v) <= 0 ? 0 : clampi(atoi(v), 1024, 1048576); }
         else if (!strcmp(a, "--offline")) o->offline = true;
         else if (!strcmp(a, "--dump")) o->dump = 1;
         else if (!strcmp(a, "--override")) o->override_redirect = true;
@@ -152,6 +152,7 @@ typedef struct {
     double   local_emo_until;
     int      cmds_at_pet;
     bool     server_known_bad;
+    double   last_activity;
 } app;
 
 static const char *part_name(body_part p)
@@ -167,6 +168,7 @@ static const char *part_name(body_part p)
 
 static void post_event(app *a, const char *text, bool urgent)
 {
+    if (strncmp(text, "idle", 4) != 0 && strncmp(text, "random event", 12) != 0) a->last_activity = now_sec();
     if (!a->llm) return;
     strbuf sd;
     sb_init(&sd);
@@ -402,6 +404,77 @@ static void on_event(app *a, const pev *ev)
     }
 }
 
+
+/* ---- initiative: the program keeps nudging the model to live ---- */
+
+static const char *k_ideas[] = {
+    "build a window (frame, curtains, a view of sky and a tree), put a bench or chair in front of it, sit there and look out",
+    "build a bed with a pillow, put on headphones (WEAR accessory headphones), sit on the bed and listen to music from a walkman, nod to the beat",
+    "build a table and a chair and a book, then sit down at the table and read",
+    "build a flower bed (or a pot with a plant), walk over and look at it, maybe water it with a watering can",
+    "build an easel with a half finished painting and paint for a while (stand next to it, USE easel look, ANIM nod)",
+    "build a radio, switch it on and dance to the music",
+    "build a ball or a toy, hold it, throw it (DROP), jump around",
+    "build a fish tank (water, fish, plants, a little castle) and watch the fish",
+    "build a bookshelf, take a book from it and read it in a comfy spot",
+    "build a campfire or a lamp, sit next to it and think about your day",
+    "have a tea break: build a small table with a cup, sit down and enjoy it",
+    "build a TV, sit in front of it on a sofa and watch a show (react to it with emotions)",
+    "build a guitar, hold it, and play a song",
+    "change your clothes (pyjamas, scarf, a hat, glasses ...) and show them off with a little spin",
+    "take a nap: build or use a bed, lie down, pull the blanket over you, sleep (WAKE 120)",
+    "rearrange your home: move a prop with PLACE, REMOVE something old, add something new in its spot",
+    "do some stretching and gymnastics, then reward yourself with something cozy",
+    "build a cat basket with a sleeping cat in it (draw the cat!) and watch it",
+    "build a clock or a calendar on the wall and check what time it is, comment on it",
+    "build a tiny garden: several different flowers, a mushroom, a snail - and visit each one",
+};
+
+static const char *k_events[] = {
+    "a little flower sprouts from the floor at a random place - define it as a prop, react, walk over and look at it",
+    "a butterfly flutters in and lands on a spot nearby - draw it as a small prop and watch it",
+    "it starts to rain outside: build a window if you have none, and watch the rain (or draw rain streaks)",
+    "a parcel arrives at the door - build the box, walk over, pick it up and open it: what is inside? (define the content as a new prop)",
+    "the neighbour starts playing music through the wall - dance, or listen",
+    "a ball rolls in from the right edge of the screen - draw it, run after it and play",
+    "a delicious smell of cookies drifts in - build a plate of cookies and eat one",
+    "it gets dark and cosy: build a lamp, switch it on, get comfy",
+    "you find an old book under the bed/table: build it, hold it, and read it",
+    "a rainbow appears in the window (or on the wall): draw it and admire it",
+    "a mushroom suddenly grows in the corner - draw it, look at it closely, get curious",
+    "you feel a bit bored and silly: do a funny dance or some jumps and giggle",
+};
+
+static void make_idle_event(app *a, char *out, size_t cap, int secs)
+{
+    world *w = &a->w;
+    char names[160] = "";
+    int unused = 0;
+    for (int i = 0; i < w->props.count; i++) {
+        if (w->props.items[i]->uses == 0 && !w->props.items[i]->held) {
+            if (strlen(names) + strlen(w->props.items[i]->name) + 3 < sizeof names) {
+                if (names[0]) strcat(names, ", ");
+                strcat(names, w->props.items[i]->name);
+            }
+            unused++;
+        }
+    }
+    float r = frand();
+    if (w->props.count == 0) {
+        snprintf(out, cap, "idle %ds. Your desktop is still completely empty! Build your first piece of furniture or something nice "
+                           "to look at (PROP ...), then walk over and use it. IDEA: %s", secs, k_ideas[(int)(frand() * (float)(sizeof k_ideas / sizeof k_ideas[0]))]);
+    } else if (unused > 0 && r < 0.75f) {
+        snprintf(out, cap, "idle %ds. You have objects you never used yet: %s. Use one of them now (walk there, sit on it / look at it / "
+                           "hold it), and do something with it for a while.", secs, names);
+    } else if (r < 0.55f) {
+        snprintf(out, cap, "random event: %s", k_events[(int)(frand() * (float)(sizeof k_events / sizeof k_events[0]))]);
+    } else {
+        snprintf(out, cap, "idle %ds. Nothing happened for a while - time to do something on your own! IDEA: %s%s", secs,
+                 k_ideas[(int)(frand() * (float)(sizeof k_ideas / sizeof k_ideas[0]))],
+                 w->props.count > 9 ? " (you have many props - tidy up with REMOVE first)" : "");
+    }
+}
+
 /* ================= per-frame logic ================= */
 
 static void app_tick(app *a, double t)
@@ -440,14 +513,14 @@ static void app_tick(app *a, double t)
         int done = llm_requests_done(a->llm);
         if (done != a->seen_done) {
             a->seen_done = done;
-            float s = w->wake_set ? w->wake_s : 70.0f + frand() * 80.0f;
+            float s = w->wake_set ? w->wake_s : 14.0f + frand() * 22.0f;
             w->wake_set = false;
             a->idle_deadline = t + (double)s;
         }
         if (st == LLM_ERROR) offline_tick(a, t);
         else if (st == LLM_IDLE && t >= a->idle_deadline && !world_busy(w) && !a->ui.chat_open) {
-            char e[64];
-            snprintf(e, sizeof e, "idle %ds (nothing happened for a while)", (int)(t - (a->idle_deadline - 100.0)) > 0 ? 100 : 60);
+            char e[512];
+            make_idle_event(a, e, sizeof e, (int)(t - a->last_activity));
             post_event(a, e, false);
             a->idle_deadline = t + 100000.0;
         }
@@ -561,8 +634,8 @@ static int run_headless(options *o, const char *host, int port)
         str_copy(lc.lang, sizeof lc.lang, o->lang);
         lc.temperature = o->temperature;
         lc.num_ctx = o->num_ctx;
-        lc.num_predict = 420;
-        lc.timeout_s = 90;
+        lc.num_predict = 1800;
+        lc.timeout_s = 300;
         lc.screen_w = work.w;
         lc.figure_h = (int)(170.0f * o->scale);
         lc.dump = o->dump;
@@ -638,8 +711,8 @@ static int run_desktop(options *o, const char *host, int port)
         str_copy(lc.lang, sizeof lc.lang, o->lang);
         lc.temperature = o->temperature;
         lc.num_ctx = o->num_ctx;
-        lc.num_predict = 420;
-        lc.timeout_s = 90;
+        lc.num_predict = 1800;
+        lc.timeout_s = 300;
         lc.screen_w = work.w;
         lc.figure_h = (int)(170.0f * o->scale);
         lc.dump = o->dump;
@@ -653,6 +726,7 @@ static int run_desktop(options *o, const char *host, int port)
     }
 
     a.running = true;
+    a.last_activity = now_sec();
     double last = now_sec();
     irect prev = { 0, 0, 0, 0 };
     cairo_surface_t *sf = plat_surface(a.pl);

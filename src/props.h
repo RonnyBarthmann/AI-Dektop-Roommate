@@ -58,6 +58,7 @@ typedef struct prop {
     bool       held;          /* attached to a hand */
     int        held_hand;     /* 0 = far, 1 = near */
     bool       covering;      /* follows the figure body (blanket) */
+    int        uses;          /* how often the figure interacted with it (shown to the model) */
     float      wobble;        /* small impulse animation */
     float      wobble_t;
 } prop;

@@ -4,7 +4,7 @@
 #include "cmd.h"
 #include <pthread.h>
 
-#define MAX_HISTORY 14             /* messages kept besides the system prompt */
+#define MAX_HISTORY 40             /* messages kept besides the system prompt (large contexts are fine) */
 #define EVENT_CAP   3000
 
 typedef struct { char *role; char *content; } msg;
@@ -192,8 +192,9 @@ static bool do_request(llm *l, const char *user_msg)
     /* temperature written with integers: printf("%f") would emit a decimal comma in e.g. German locales
      * and produce invalid JSON */
     int t100 = (int)(clampf(l->cfg.temperature, 0.0f, 2.0f) * 100.0f + 0.5f);
-    sb_printf(&body, "\"}],\"options\":{\"temperature\":%d.%02d,\"num_ctx\":%d,\"num_predict\":%d}}",
-              t100 / 100, t100 % 100, l->cfg.num_ctx, l->cfg.num_predict);
+    sb_printf(&body, "\"}],\"options\":{\"temperature\":%d.%02d,\"num_predict\":%d", t100 / 100, t100 % 100, l->cfg.num_predict);
+    if (l->cfg.num_ctx > 0) sb_printf(&body, ",\"num_ctx\":%d", l->cfg.num_ctx);   /* otherwise: the server's own setting */
+    sb_puts(&body, "}}");
 
     sb_clear(&l->reply);
     sb_clear(&l->partial);

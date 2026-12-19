@@ -11,7 +11,10 @@ REPLIES = [
     ("petted", "EMOTE love\nSAY Mmh, das ist schoen!\n"),
     ("poked", "EMOTE surprised\nSAY Hey!\nJUMP\n"),
     ("user says", "<think>reply nicely</think>\nSAY Schoen, dass du da bist.\nANIM nod\n"),
-    ("idle", "GETUP\nANIM stretch\nWALK 30\nWAKE 20\n"),
+    ("idle", "GETUP\nSAY Mir ist langweilig, ich pflanze Blumen.\nPROP flowerbed at=25\nrect -45 0 90 14 r=5 fill=#7a4a22\n"
+             "circle -25 28 9 fill=#ff5a8a\nline -25 14 -25 28 sw=3 stroke=#2f8a3a\ncircle 0 34 10 fill=#ffd23a\nline 0 14 0 34 sw=3 stroke=#2f8a3a\n"
+             "circle 25 26 9 fill=#b06aff\nline 25 14 25 26 sw=3 stroke=#2f8a3a\nEND\nUSE flowerbed look\nEMOTE love\nWAIT 3\nWAKE 15\n"),
+    ("random event", "EMOTE surprised\nSAY Oh, was ist das?\nJUMP\n"),
 ]
 
 class H(BaseHTTPRequestHandler):
