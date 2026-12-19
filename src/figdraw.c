@@ -481,7 +481,7 @@ static void draw_head(cairo_t *cr, const figure *f)
     float ey = R * 0.08f;
     float farw = 1 - 0.35f * fabsf(face), neare = 1 + 0.08f * fabsf(face);
     float lx = ecx - espread, rx = ecx + espread;
-    bool right_is_near = face >= 0;
+    bool right_is_near = face < 0;       /* the near eye lies opposite to the facing direction */
     draw_eye(cr, f, lx, ey, R, right_is_near ? farw : neare, !right_is_near);
     draw_eye(cr, f, rx, ey, R, right_is_near ? neare : farw, right_is_near);
 

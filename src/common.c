@@ -9,6 +9,7 @@
 #endif
 
 int g_verbose = 0;
+int g_chat_log = 0;
 
 void log_msg(const char *level, const char *fmt, ...)
 {

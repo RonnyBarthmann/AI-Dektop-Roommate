@@ -42,6 +42,7 @@ bool  color_parse(const char *s, color *out);
 
 /* logging */
 extern int g_verbose;
+extern int g_chat_log;      /* print the conversation ("Ich: ..." / "Pet: ...") to stdout */
 void log_msg(const char *level, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 #define LOGI(...) log_msg("info", __VA_ARGS__)
 #define LOGW(...) log_msg("warn", __VA_ARGS__)

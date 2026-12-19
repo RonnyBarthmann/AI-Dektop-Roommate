@@ -47,6 +47,7 @@ static void usage(const char *prog)
            "  --temp <f>             sampling temperature (default 0.8)\n"
            "  --ctx <n>              context window tokens (default: whatever the server/model is configured with)\n"
            "  --offline              do not talk to a model, only idle behaviour\n"
+           "  --chat, --log          print the conversation to stdout (\"Ich: ...\" / \"Pet: ...\")\n"
            "  --dump                 print prompts and model output to stderr\n"
            "  --override             X11: use an override-redirect window (no window manager involvement)\n"
            "  --opaque               do not request a transparent window (debugging)\n"
@@ -97,6 +98,7 @@ static bool parse_args(int argc, char **argv, options *o)
         else if (!strcmp(a, "--ctx")) { NEEDV; o->num_ctx = atoi(v) <= 0 ? 0 : clampi(atoi(v), 1024, 1048576); }
         else if (!strcmp(a, "--offline")) o->offline = true;
         else if (!strcmp(a, "--dump")) o->dump = 1;
+        else if (!strcmp(a, "--chat") || !strcmp(a, "--log")) g_chat_log = 1;
         else if (!strcmp(a, "--override")) o->override_redirect = true;
         else if (!strcmp(a, "--opaque")) o->opaque = true;
         else if (!strcmp(a, "-v")) g_verbose = 1;
@@ -153,6 +155,12 @@ typedef struct {
     int      cmds_at_pet;
     bool     server_known_bad;
     double   last_activity;
+    /* prop interaction */
+    char     press_prop[32];          /* prop under the pressed button (empty: none) */
+    bool     prop_dragging;
+    vec2     prop_off;                /* prop position minus pointer at grab time */
+    float    prop_start_x;
+    char     hover_prop[32];
 } app;
 
 static const char *part_name(body_part p)
@@ -253,7 +261,34 @@ static void on_move(app *a, int x, int y)
         w->fig.anchor = v2((float)x + a->drag_off.x, (float)y + a->drag_off.y);
         return;
     }
-    if (a->pressing) return;
+    if (a->prop_dragging) {
+        prop *dp = propset_find(&w->props, a->press_prop);
+        if (dp) {
+            dp->pos = v2(clampf((float)x + a->prop_off.x, (float)w->work.x, (float)(w->work.x + w->work.w)),
+                         clampf((float)y + a->prop_off.y, 0.0f, w->base_ground));
+            ui_hide_tip(&a->ui);
+        }
+        return;
+    }
+    if (a->pressing || a->press_prop[0]) return;
+    /* hover: tooltip with name and info for props (the figure has priority) */
+    {
+        body_part hp = figure_hit(&w->fig, (float)x, (float)y);
+        prop *hv = hp == PART_NONE ? prop_at(a, (float)x, (float)y) : NULL;
+        if (hv && !a->ui.menu_open) {
+            if (strcmp(a->hover_prop, hv->name) != 0 || !a->ui.tip_on) {
+                char info[120];
+                world_prop_info(w, hv, a->opt.lang, info, sizeof info);
+                ui_show_tip(&a->ui, x, y, hv->name, info, 0);
+                str_copy(a->hover_prop, sizeof a->hover_prop, hv->name);
+            } else {
+                a->ui.tip_x = x; a->ui.tip_y = y;
+            }
+        } else if (a->hover_prop[0]) {
+            a->hover_prop[0] = 0;
+            if (a->ui.tip_until == 0) ui_hide_tip(&a->ui);
+        }
+    }
     body_part part = figure_hit(&w->fig, (float)x, (float)y);
     if (part == PART_HEAD || part == PART_BODY) {
         if (part != a->pet_part) { finish_petting(a, false); a->pet_part = part; a->pet_last = v2((float)x, (float)y); }
@@ -282,6 +317,7 @@ static void on_move(app *a, int x, int y)
 static void handle_chat_submit(app *a, char *text)
 {
     char ev[CHAT_MAX + 32];
+    if (g_chat_log) { printf("Ich: %s\n", text); fflush(stdout); }
     snprintf(ev, sizeof ev, "user says: \"%s\"", text);
     post_event(a, ev, true);
     if (!a->llm) {                                    /* no brain connected: at least react */
@@ -293,6 +329,7 @@ static void handle_chat_submit(app *a, char *text)
 
 static void handle_menu(app *a, int action)
 {
+    LOGD("menu action %d (prop '%s')", action, a->ui.menu_prop);
     switch (action) {
     case MENU_CHAT: ui_open_chat(&a->ui, true); plat_focus(a->pl, true); break;
     case MENU_WAKE:
@@ -300,6 +337,22 @@ static void handle_menu(app *a, int action)
         post_event(a, "the user nudges you awake / asks what you are doing", true);
         break;
     case MENU_QUIT: a->running = false; break;
+    case MENU_PROP_INFO: {
+        prop *p = propset_find(&a->w.props, a->ui.menu_prop);
+        if (p) {
+            char info[120];
+            world_prop_info(&a->w, p, a->opt.lang, info, sizeof info);
+            ui_show_tip(&a->ui, (int)p->pos.x, (int)(p->pos.y - (p->maxy * p->scale)), p->name, info, 9.0);
+        }
+        break;
+    }
+    case MENU_PROP_REMOVE:
+        if (world_remove_prop(&a->w, a->ui.menu_prop)) {
+            char e[96];
+            snprintf(e, sizeof e, "the user removed your prop %s", a->ui.menu_prop);
+            post_event(a, e, false);
+        }
+        break;
     }
 }
 
@@ -310,6 +363,7 @@ static void on_event(app *a, const pev *ev)
     char *submit = NULL;
     int menu_action = MENU_NONE;
 
+    LOGD("event %d btn=%d at %d,%d menu=%d", ev->type, ev->button, ev->x, ev->y, a->ui.menu_open);
     if (ev->type == PEV_QUIT) { a->running = false; return; }
     if (ui_event(&a->ui, a->pl, ev, &submit, &menu_action)) {
         if (submit) handle_chat_submit(a, submit);
@@ -329,9 +383,17 @@ static void on_event(app *a, const pev *ev)
         on_move(a, ev->x, ev->y);
         body_part part = figure_hit(&w->fig, (float)ev->x, (float)ev->y);
         if (ev->button == 3 && (part != PART_NONE)) {
-            int mx = clampi(ev->x + 6, 4, w->sw - 200), my = clampi(ev->y - 40, 4, w->sh - MENU_COUNT * 30 - 14);
-            ui_open_menu(&a->ui, mx, my);
+            int mx = clampi(ev->x + 6, 4, w->sw - 200), my = clampi(ev->y - 40, 4, w->sh - 3 * 30 - 8 - 4);
+            ui_open_menu(&a->ui, mx, my, NULL);
             break;
+        }
+        if (ev->button == 3 && part == PART_NONE) {
+            prop *rp = prop_at(a, (float)ev->x, (float)ev->y);
+            if (rp) {
+                int mx = clampi(ev->x + 6, 4, w->sw - 200), my = clampi(ev->y - 20, 4, w->sh - 2 * 30 - 8 - 4);
+                ui_open_menu(&a->ui, mx, my, rp->name);
+                break;
+            }
         }
         if (ev->button == 1) {
             if (part != PART_NONE) {
@@ -343,17 +405,38 @@ static void on_event(app *a, const pev *ev)
                 finish_petting(a, true);
             } else {
                 prop *p = prop_at(a, (float)ev->x, (float)ev->y);
-                if (p) {
-                    p->wobble = 1.0f;
-                    char e[96];
-                    snprintf(e, sizeof e, "clicked prop %s", p->name);
-                    post_event(a, e, false);
+                if (p) {                               /* a click or the start of a drag - decided on release / movement */
+                    str_copy(a->press_prop, sizeof a->press_prop, p->name);
+                    a->press_pos = v2((float)ev->x, (float)ev->y);
+                    a->prop_dragging = false;
+                    a->prop_off = v2sub(p->pos, v2((float)ev->x, (float)ev->y));
+                    a->prop_start_x = p->pos.x;
+                    ui_hide_tip(&a->ui);
                 }
             }
         }
         break;
     }
     case PEV_UP:
+        if (ev->button == 1 && a->press_prop[0]) {
+            prop *p = propset_find(&w->props, a->press_prop);
+            if (p) {
+                char e[160];
+                if (a->prop_dragging) {
+                    p->dragged = false;
+                    p->vy = 0;
+                    p->wobble = 0.8f;
+                    snprintf(e, sizeof e, "the user moved your prop %s from x=%d%% to x=%d%%", p->name,
+                             (int)world_x_to_pct(w, a->prop_start_x), (int)world_x_to_pct(w, p->pos.x));
+                } else {
+                    p->wobble = 1.0f;
+                    snprintf(e, sizeof e, "clicked prop %s", p->name);
+                }
+                post_event(a, e, false);
+            }
+            a->press_prop[0] = 0;
+            a->prop_dragging = false;
+        }
         if (ev->button == 1 && a->pressing) {
             a->pressing = false;
             if (a->dragging) {
@@ -385,6 +468,16 @@ static void on_event(app *a, const pev *ev)
         break;
     default: break;
     }
+
+    /* start dragging a prop once the pointer moved far enough */
+    if (a->press_prop[0] && !a->prop_dragging && ev->type == PEV_MOVE) {
+        if (v2len(v2sub(v2((float)ev->x, (float)ev->y), a->press_pos)) > 6.0f) {
+            prop *dp = propset_find(&w->props, a->press_prop);
+            if (dp && !dp->held && !dp->covering) { a->prop_dragging = true; dp->dragged = true; }
+            else a->press_prop[0] = 0;
+        }
+    }
+    if (a->prop_dragging && ev->type == PEV_MOVE) on_move(a, ev->x, ev->y);
 
     /* start dragging once the pointer moved far enough while pressed */
     if (a->pressing && !a->dragging && ev->type == PEV_MOVE) {
@@ -562,6 +655,7 @@ static irect scene_bounds(app *a, cairo_t *cr)
     cairo_restore(cr);
     if (a->ui.bubble_visible) r = irect_union(r, a->ui.bubble_rect);
     if (a->ui.status_rect.w) r = irect_union(r, a->ui.status_rect);
+    if (a->ui.tip_rect.w) r = irect_union(r, a->ui.tip_rect);
     irect ur[4];
     int n = ui_input_rects(&a->ui, ur, 4);
     for (int i = 0; i < n; i++) r = irect_union(r, (irect){ ur[i].x - 12, ur[i].y - 12, ur[i].w + 30, ur[i].h + 30 });
@@ -584,7 +678,7 @@ static void update_input_region(app *a)
         rects[n++] = (irect){ (int)x0, (int)y0, (int)(x1 - x0), (int)(y1 - y0) };
     }
     n += ui_input_rects(&a->ui, rects + n, 64 - n);
-    if (a->w.fig.mode == FM_CARRIED || a->dragging) {          /* keep the grab even if the pointer leaves the body */
+    if (a->w.fig.mode == FM_CARRIED || a->dragging || a->prop_dragging) {          /* keep the grab even if the pointer leaves the body */
         rects[n++] = (irect){ 0, 0, a->w.sw, a->w.sh };
     }
     plat_set_input_rects(a->pl, rects, n);
@@ -725,6 +819,19 @@ static int run_desktop(options *o, const char *host, int port)
         LOGI("running without a language model (idle behaviour only)");
     }
 
+    if (o->script[0]) {                                     /* demo / test scene executed at startup */
+        FILE *sf_ = fopen(o->script, "rb");
+        if (sf_) {
+            strbuf sb;
+            sb_init(&sb);
+            char buf[4096];
+            size_t n;
+            while ((n = fread(buf, 1, sizeof buf, sf_)) > 0) sb_putn(&sb, buf, n);
+            fclose(sf_);
+            run_local(&a.w, sb.data ? sb.data : "");
+            sb_free(&sb);
+        } else LOGW("cannot open script %s", o->script);
+    }
     a.running = true;
     a.last_activity = now_sec();
     double last = now_sec();

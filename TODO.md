@@ -95,6 +95,10 @@ Wichtige Entscheidungen:
 - [ ] Konfigurationsdatei
 - [ ] Prop-FX (wackeln, schweben)
 
+- [x] Objekte: Tooltip (Name/Info), Verschieben per Maus, Rechtsklick-Menü (Info/Entfernen)
+- [x] `--chat`/`--log`: Unterhaltung auf stdout
+- [x] Figur: nahe/ferne Körperseite korrigiert (3/4-Ansicht)
+
 ## Offene Fragen / Risiken
 
 * GNOME/Wayland: `XQueryPointer` liefert nur Positionen über XWayland-Fenstern → Maus-Nähe dort eingeschränkt.

@@ -67,6 +67,10 @@ void world_update(world *w, float dt);
 /* drawing order: back props, figure, front props */
 void world_draw(world *w, cairo_t *cr);
 void world_show_bubble(world *w, const char *text, bool think);
+/* immediate removal of a prop (used by the user's context menu); false if it does not exist */
+bool world_remove_prop(world *w, const char *name);
+/* short human readable description of a prop for tooltips (lang "de" or "en") */
+void world_prop_info(const world *w, const prop *p, const char *lang, char *out, size_t cap);
 /* snapshot of what is going on, formatted for the model */
 void world_describe(const world *w, strbuf *out);
 

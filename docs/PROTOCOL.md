@@ -17,7 +17,8 @@ Pro Anfrage eine User-Nachricht:
 ```
 
 Ereignisse: `startup`, `user says: "..."`, `petted head|body (n strokes)`, `poked head|body|arm|leg`,
-`picked up by the user`, `put down at x=NN%`, `clicked prop <name>`, `the mouse pointer rests close to you`,
+`picked up by the user`, `put down at x=NN%`, `clicked prop <name>`,
+`the user moved your prop <name> from x=A% to x=B%`, `the user removed your prop <name>`, `the mouse pointer rests close to you`,
 `idle <n>s`. Nutzereingaben werden sofort gesendet, andere Ereignisse gebündelt (Debounce ≈ 1 s).
 
 ## Modell → Programm (eine Zeile = ein Befehl)

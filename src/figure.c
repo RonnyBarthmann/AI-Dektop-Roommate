@@ -167,7 +167,9 @@ void fig_update_skeleton(figure *f, float dt)
     vec2 L_head = v2add(L_neck, v2mul(up_h, U_HEAD_R * 0.80f));
     vec2 L_sh[2], L_el[2], L_hand[2], L_hip[2], L_kn[2], L_an[2], L_toe[2], L_heel[2];
     for (int i = 0; i < 2; i++) {
-        float side = i == 0 ? -1.0f : 1.0f;
+        /* limb 1 is the NEAR limb (drawn last). In a 3/4 view the near side lies opposite to the facing
+         * direction, i.e. on screen-left when facing right. Limb 0 is the far limb on the facing side. */
+        float side = i == 0 ? 1.0f : -1.0f;
         L_sh[i] = v2add(v2sub(L_chest, v2mul(up_t, 4)), fig_rotv(v2(side * U_SH_W, 0), tr));
         float a1 = rr + j[J_SH0 + i];
         L_el[i] = v2dir(L_sh[i], a1, U_UARM);

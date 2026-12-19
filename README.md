@@ -20,6 +20,7 @@ make
 ```
 
 Weitere Optionen: `./ai-desktop-roommate --help` (u. a. `--lang en`, `--scale`, `--offline`, `--dump`).
+`--chat` (oder `--log`) gibt die Unterhaltung im Terminal aus (`Ich: ...` / `Pet: ...` / `Pet (denkt): ...`).
 
 ## Bedienung
 
@@ -30,6 +31,9 @@ Weitere Optionen: `./ai-desktop-roommate --help` (u. a. `--lang en`, `--scale`, 
 | Ziehen | Figur hochheben und woanders absetzen |
 | Doppelklick | schwebendes Textfeld zum Reden (Enter senden, Esc schließen) |
 | Rechtsklick | Menü (Chat, Anstupsen, Beenden) |
+| Maus über ein Objekt | Tooltip mit Name, Nutzung, Position und Interaktionspunkten |
+| Objekt ziehen | verschieben (es fällt auf den Boden; das Modell erfährt es) |
+| Rechtsklick auf ein Objekt | Menü: Info anzeigen / Entfernen |
 | Klick auf ein Objekt | `clicked prop <name>` |
 
 ## Wie es funktioniert

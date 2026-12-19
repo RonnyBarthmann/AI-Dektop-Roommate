@@ -111,6 +111,7 @@ static cmd *pop(world *w)
 
 void world_show_bubble(world *w, const char *text, bool think)
 {
+    if (g_chat_log) { printf(think ? "Pet (denkt): %s\n" : "Pet: %s\n", text); fflush(stdout); }
     str_copy(w->bub.text, sizeof w->bub.text, text);
     w->bub.think = think;
     w->bub.active = true;
@@ -533,6 +534,13 @@ void world_update(world *w, float dt)
     for (int i = 0; i < w->props.count; i++) {
         prop *p = w->props.items[i];
         if (p->wobble > 0) { p->wobble_t += dt; p->wobble = fmaxf(0.0f, p->wobble - dt * 1.6f); }
+        if (!p->held && !p->covering && !p->dragged) {          /* dropped props fall to the floor */
+            if (p->pos.y < w->base_ground - 0.5f) {
+                p->vy += 2600.0f * dt;
+                p->pos.y += p->vy * dt;
+                if (p->pos.y >= w->base_ground) { p->pos.y = w->base_ground; p->vy = 0; p->wobble = 0.7f; }
+            } else { p->pos.y = w->base_ground; p->vy = 0; }
+        }
         if (p->held) {
             vec2 h = figure_hand_pos(f, p->held_hand);
             vec2 a = p->anchor[ANCHOR_HOLD];
@@ -591,4 +599,35 @@ void world_describe(const world *w, strbuf *out)
         }
         if (any) sb_putc(out, ']');
     }
+}
+
+bool world_remove_prop(world *w, const char *name)
+{
+    prop *p = propset_find(&w->props, name);
+    if (!p) return false;
+    if (p == w->sitting_on) release_figure(w);
+    if (p == w->holding) { w->holding = NULL; ensure_standing(w); }
+    if (p == w->covered_by) w->covered_by = NULL;
+    if (w->blk == BLK_USE && strcmp(w->blk_prop, p->name) == 0) w->blk_prop[0] = 0;
+    char nm[PROP_NAME_LEN];
+    str_copy(nm, sizeof nm, p->name);
+    return propset_remove(&w->props, nm);
+}
+
+void world_prop_info(const world *w, const prop *p, const char *lang, char *out, size_t cap)
+{
+    bool en = lang && strcmp(lang, "en") == 0;
+    char anchors[80] = "";
+    static const char *de[] = { "sitzen", "liegen", "draufstehen", "halten" };
+    static const char *enn[] = { "sit", "lie", "stand on", "hold" };
+    for (int a = 0; a < ANCHOR_COUNT; a++) {
+        if (!p->anchor_set[a]) continue;
+        if (anchors[0]) strcat(anchors, ", ");
+        strcat(anchors, en ? enn[a] : de[a]);
+    }
+    char use[48];
+    if (p->uses == 0) snprintf(use, sizeof use, "%s", en ? "never used" : "noch nie benutzt");
+    else snprintf(use, sizeof use, en ? "used %dx" : "%dx benutzt", p->uses);
+    snprintf(out, cap, "%s  \xC2\xB7  x=%d%%  \xC2\xB7  %s", use, (int)world_x_to_pct(w, p->pos.x),
+             anchors[0] ? anchors : (en ? "decoration" : "Deko"));
 }

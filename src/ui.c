@@ -4,8 +4,8 @@
 #define BUBBLE_MAX_W 300.0f
 #define FONT_SIZE    17.0
 
-static const char *k_menu_de[MENU_COUNT] = { "Chat \xC3\xB6" "ffnen", "Aufwecken / Anstupsen", "Beenden" };
-static const char *k_menu_en[MENU_COUNT] = { "Open chat", "Wake up / nudge", "Quit" };
+static const char *k_menu_de[MENU_COUNT] = { "Chat \xC3\xB6" "ffnen", "Aufwecken / Anstupsen", "Beenden", "Info anzeigen", "Entfernen" };
+static const char *k_menu_en[MENU_COUNT] = { "Open chat", "Wake up / nudge", "Quit", "Show info", "Remove" };
 
 void ui_init(ui_state *u, const char *lang)
 {
@@ -79,13 +79,38 @@ void ui_open_chat(ui_state *u, bool open)
     if (open) u->menu_open = false;
 }
 
-void ui_open_menu(ui_state *u, int x, int y)
+void ui_open_menu(ui_state *u, int x, int y, const char *prop)
 {
     u->menu_open = true;
     u->menu_hot = -1;
     u->menu_opened_at = now_sec();
-    u->menu_rect = (irect){ x, y, 190, MENU_COUNT * 30 + 8 };
+    u->tip_on = false;
+    if (prop) {
+        str_copy(u->menu_prop, sizeof u->menu_prop, prop);
+        u->menu_n = 2;
+        u->menu_ids[0] = MENU_PROP_INFO;
+        u->menu_ids[1] = MENU_PROP_REMOVE;
+    } else {
+        u->menu_prop[0] = 0;
+        u->menu_n = 3;
+        u->menu_ids[0] = MENU_CHAT;
+        u->menu_ids[1] = MENU_WAKE;
+        u->menu_ids[2] = MENU_QUIT;
+    }
+    u->menu_rect = (irect){ x, y, 190, u->menu_n * 30 + 8 };
 }
+
+void ui_show_tip(ui_state *u, int x, int y, const char *title, const char *info, double seconds)
+{
+    u->tip_on = true;
+    str_copy(u->tip_title, sizeof u->tip_title, title);
+    str_copy(u->tip_info, sizeof u->tip_info, info);
+    u->tip_x = x;
+    u->tip_y = y;
+    u->tip_until = seconds > 0 ? now_sec() + seconds : 0;
+}
+
+void ui_hide_tip(ui_state *u) { u->tip_on = false; }
 
 static void chat_insert(ui_state *u, const char *s)
 {
@@ -105,7 +130,7 @@ bool ui_event(ui_state *u, plat *p, const pev *ev, char **submit, int *menu_acti
             int i = (ev->y - u->menu_rect.y - 4) / 30;
             bool inside = ev->x >= u->menu_rect.x && ev->x < u->menu_rect.x + u->menu_rect.w &&
                           ev->y >= u->menu_rect.y && ev->y < u->menu_rect.y + u->menu_rect.h;
-            u->menu_hot = inside && i >= 0 && i < MENU_COUNT ? i : -1;
+            u->menu_hot = inside && i >= 0 && i < u->menu_n ? i : -1;
             return inside;
         }
         if (ev->type == PEV_DOWN) {
@@ -113,7 +138,7 @@ bool ui_event(ui_state *u, plat *p, const pev *ev, char **submit, int *menu_acti
                           ev->y >= u->menu_rect.y && ev->y < u->menu_rect.y + u->menu_rect.h;
             int i = (ev->y - u->menu_rect.y - 4) / 30;
             u->menu_open = false;
-            if (inside && i >= 0 && i < MENU_COUNT) { *menu_action = i; return true; }
+            if (inside && i >= 0 && i < u->menu_n) { *menu_action = u->menu_ids[i]; return true; }
             return inside;
         }
         if (ev->type == PEV_LEAVE || ev->type == PEV_FOCUS_LOST) { u->menu_open = false; return false; }
@@ -358,7 +383,7 @@ static void draw_menu(ui_state *u, cairo_t *cr)
     cairo_set_line_width(cr, 1.6);
     cairo_stroke(cr);
     set_font(cr, 16.0, false);
-    for (int i = 0; i < MENU_COUNT; i++) {
+    for (int i = 0; i < u->menu_n; i++) {
         double y = r.y + 4 + i * 30;
         if (i == u->menu_hot) {
             round_rect(cr, r.x + 4, y + 1, r.w - 8, 28, 7);
@@ -367,7 +392,7 @@ static void draw_menu(ui_state *u, cairo_t *cr)
             cairo_set_source_rgba(cr, 1, 1, 1, 1);
         } else cairo_set_source_rgba(cr, 0.12, 0.12, 0.16, 1);
         cairo_move_to(cr, r.x + 16, y + 20);
-        cairo_show_text(cr, items[i]);
+        cairo_show_text(cr, items[u->menu_ids[i]]);
     }
     cairo_restore(cr);
 }
@@ -392,12 +417,48 @@ static void draw_status(ui_state *u, world *w, cairo_t *cr)
     u->status_rect = (irect){ (int)x - 14, (int)y - 14, 28, 28 };
 }
 
+static void draw_tip(ui_state *u, world *w, cairo_t *cr)
+{
+    u->tip_rect = (irect){ 0, 0, 0, 0 };
+    if (u->tip_on && u->tip_until > 0 && now_sec() > u->tip_until) u->tip_on = false;
+    if (!u->tip_on) return;
+    cairo_text_extents_t t1, t2;
+    set_font(cr, 16.0, true);
+    cairo_text_extents(cr, u->tip_title, &t1);
+    set_font(cr, 13.0, false);
+    cairo_text_extents(cr, u->tip_info, &t2);
+    float tw = (float)fmax(t1.x_advance, t2.x_advance), bw = tw + 22.0f, bh = 52.0f;
+    float bx = clampf((float)u->tip_x + 14.0f, 4.0f, (float)w->sw - bw - 4.0f);
+    float by = clampf((float)u->tip_y - bh - 10.0f, 4.0f, (float)w->sh - bh - 4.0f);
+    cairo_save(cr);
+    round_rect(cr, bx + 2, by + 3, bw, bh, 9);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0.2);
+    cairo_fill(cr);
+    round_rect(cr, bx, by, bw, bh, 9);
+    cairo_set_source_rgba(cr, 0.99, 0.97, 0.85, 0.98);
+    cairo_fill_preserve(cr);
+    cairo_set_source_rgba(cr, 0.35, 0.3, 0.15, 1);
+    cairo_set_line_width(cr, 1.5);
+    cairo_stroke(cr);
+    set_font(cr, 16.0, true);
+    cairo_set_source_rgba(cr, 0.15, 0.12, 0.05, 1);
+    cairo_move_to(cr, bx + 11, by + 21);
+    cairo_show_text(cr, u->tip_title);
+    set_font(cr, 13.0, false);
+    cairo_set_source_rgba(cr, 0.3, 0.27, 0.15, 1);
+    cairo_move_to(cr, bx + 11, by + 41);
+    cairo_show_text(cr, u->tip_info);
+    cairo_restore(cr);
+    u->tip_rect = (irect){ (int)bx - 6, (int)by - 6, (int)bw + 14, (int)bh + 14 };
+}
+
 void ui_draw(ui_state *u, world *w, cairo_t *cr)
 {
     draw_bubble(u, w, cr);
     draw_status(u, w, cr);
     draw_chat(u, w, cr);
     draw_menu(u, cr);
+    draw_tip(u, w, cr);
 }
 
 int ui_input_rects(const ui_state *u, irect *out, int max)
