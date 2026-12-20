@@ -12,8 +12,10 @@ static void put_styles(strbuf *sb)
     }
 }
 
-void llm_build_system_prompt(strbuf *sb, const char *lang, int screen_w, int figure_h_px)
+void llm_build_system_prompt(strbuf *sb, const llm_config *cfg)
 {
+    const char *lang = cfg->lang;
+    int screen_w = cfg->screen_w, figure_h_px = cfg->figure_h;
     sb_puts(sb,
 "You are the mind of a virtual DESKTOP PET (\"Desktop Roommate\"): a small animated 2D cartoon character that lives on the\n"
 "user's computer desktop. She walks along the bottom of the screen above all windows, sits on furniture, sleeps, plays and\n"
@@ -94,6 +96,19 @@ void llm_build_system_prompt(strbuf *sb, const char *lang, int screen_w, int fig
 "The object's own coordinate system is in pixels: origin (0,0) = bottom center of the object (it stands on the floor),\n"
 "x to the right, y UP. Reference sizes: you are about %d px tall and 70 px wide; a chair seat is ~55 px high, a table\n"
 "top ~100 px, a bed mattress ~30 px high and ~230 px long, a door ~260 px tall. The screen is about %d px wide.\n", figure_h_px, screen_w);
+    if (cfg->nmon > 1) {
+        sb_printf(sb,
+"IMPORTANT - MULTIPLE MONITORS: your world is ONE wide strip that spans %d monitors standing side by side. The percent\n"
+"positions (WALK, at=, PLACE ...) run across ALL of them. Each monitor is only a part of that strip:\n", cfg->nmon);
+        for (int i = 0; i < cfg->nmon; i++)
+            sb_printf(sb, "  monitor %d: %d px wide = %d%% to %d%%\n", i + 1, cfg->mon_px[i], cfg->mon_pct0[i], cfg->mon_pct1[i]);
+        sb_puts(sb,
+"The user looks at one monitor at a time, so a walk from 5%% to 95%% crosses several screens. Do NOT build everything in one\n"
+"spot: spread your furniture over the monitors (e.g. a bed on monitor 1, a table on monitor 2, flowers on monitor 3), and\n"
+"keep the objects you want to use together fairly close to each other so the walks do not take forever.\n"
+"Objects are about the size of a monitor-width fraction: do not make single objects wider than ~400 px.\n");
+    }
+
     sb_puts(sb,
 "Drawing lines (all numbers are plain pixels, attributes are optional key=value):\n"
 "  rect x y w h            filled rectangle, (x,y) = bottom-left corner     e.g.  rect -30 0 60 10 fill=#8a5a2b r=3\n"

@@ -293,7 +293,7 @@ llm *llm_create(const llm_config *cfg, world *w)
     sb_init(&l->partial);
     strbuf sp;
     sb_init(&sp);
-    llm_build_system_prompt(&sp, cfg->lang, cfg->screen_w, cfg->figure_h);
+    llm_build_system_prompt(&sp, cfg);
     l->system = sp.data;
     l->state = LLM_IDLE;
     if (cfg->dump) fprintf(stderr, "=== system prompt (%zu chars) ===\n%s\n=================\n", strlen(l->system), l->system);

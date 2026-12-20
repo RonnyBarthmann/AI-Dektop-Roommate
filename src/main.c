@@ -22,6 +22,7 @@ typedef struct {
     int    dump;
     bool   override_redirect;
     bool   opaque;
+    char   screen[40];          /* "" = primary monitor, "all", "N", or a monitor name */
     /* headless / testing */
     char   headless_png[512];
     char   script[512];
@@ -49,6 +50,9 @@ static void usage(const char *prog)
            "  --offline              do not talk to a model, only idle behaviour\n"
            "  --chat, --log          print the conversation to stdout (\"Ich: ...\" / \"Pet: ...\")\n"
            "  --dump                 print prompts and model output to stderr\n"
+           "  --screen <N|name|all|list>   which monitor to live on: number or name as shown by --screen list\n"
+           "                         (default: the primary monitor), 'all' = span all monitors, 'list' = print monitors and exit\n"
+           "  --screen-wall          same as --screen all (one wide scene across all monitors)\n"
            "  --override             X11: use an override-redirect window (no window manager involvement)\n"
            "  --opaque               do not request a transparent window (debugging)\n"
            "  -v                     verbose logging\n"
@@ -99,6 +103,8 @@ static bool parse_args(int argc, char **argv, options *o)
         else if (!strcmp(a, "--offline")) o->offline = true;
         else if (!strcmp(a, "--dump")) o->dump = 1;
         else if (!strcmp(a, "--chat") || !strcmp(a, "--log")) g_chat_log = 1;
+        else if (!strcmp(a, "--screen")) { NEEDV; str_copy(o->screen, sizeof o->screen, v); }
+        else if (!strcmp(a, "--screen-wall") || !strcmp(a, "--wall")) str_copy(o->screen, sizeof o->screen, "all");
         else if (!strcmp(a, "--override")) o->override_redirect = true;
         else if (!strcmp(a, "--opaque")) o->opaque = true;
         else if (!strcmp(a, "-v")) g_verbose = 1;
@@ -785,7 +791,11 @@ static int run_desktop(options *o, const char *host, int port)
     app a;
     memset(&a, 0, sizeof a);
     a.opt = *o;
-    plat_opts po = { o->override_redirect, o->opaque, -1 };
+    plat_opts po;
+    memset(&po, 0, sizeof po);
+    po.force_override = o->override_redirect;
+    po.force_opaque = o->opaque;
+    str_copy(po.screen, sizeof po.screen, o->screen);
     a.pl = plat_create(&po);
     if (!a.pl) return 1;
     int W, H;
@@ -810,6 +820,20 @@ static int run_desktop(options *o, const char *host, int port)
         lc.screen_w = work.w;
         lc.figure_h = (int)(170.0f * o->scale);
         lc.dump = o->dump;
+        {
+            plat_monitor mons[8];
+            int nm = plat_surface_monitors(a.pl, mons, 8);
+            if (nm > 1) {
+                lc.nmon = nm;
+                for (int i = 0; i < nm; i++) {
+                    lc.mon_px[i] = mons[i].w;
+                    lc.mon_pct0[i] = (int)(world_x_to_pct(&a.w, (float)mons[i].x) + 0.5f);
+                    lc.mon_pct1[i] = (int)(world_x_to_pct(&a.w, (float)(mons[i].x + mons[i].w)) + 0.5f);
+                    if (lc.mon_pct0[i] < 0) lc.mon_pct0[i] = 0;
+                    if (lc.mon_pct1[i] > 100) lc.mon_pct1[i] = 100;
+                }
+            }
+        }
         a.llm = llm_create(&lc, &a.w);
         char ev[160];
         snprintf(ev, sizeof ev, "startup: the program was just started (screen %dx%d)", work.w, work.h);
@@ -910,6 +934,14 @@ int main(int argc, char **argv)
     int port = 11434;
     if (!select_model(&o, host, &port)) return 2;
 
+    if (!strcmp(o.screen, "list")) {
+        plat_monitor m[16];
+        int n = plat_list_monitors(m, 16);
+        if (n == 0) printf("no monitor information available (single screen assumed)\n");
+        for (int i = 0; i < n; i++)
+            printf("%d: %s  %dx%d+%d+%d%s\n", i + 1, m[i].name, m[i].w, m[i].h, m[i].x, m[i].y, m[i].primary ? "  (primary)" : "");
+        return 0;
+    }
     if (o.list_models) {
         int n = llm_list_models(host, port, NULL, 0);
         return n < 0 ? 1 : 0;

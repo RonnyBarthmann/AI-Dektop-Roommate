@@ -18,6 +18,9 @@ typedef struct {
     int   screen_w;
     int   figure_h;
     int   dump;               /* print prompts and replies to stderr */
+    int   nmon;               /* >1: the play area spans several monitors side by side */
+    int   mon_px[8];          /* width of each monitor in pixels */
+    int   mon_pct0[8], mon_pct1[8];   /* percent range (0-100) each monitor covers in the scene */
 } llm_config;
 
 typedef enum { LLM_IDLE, LLM_BUSY, LLM_ERROR } llm_state;
@@ -34,6 +37,6 @@ const char *llm_last_error(llm *l);          /* valid while state == LLM_ERROR *
 int        llm_requests_done(llm *l);
 /* list models on the server (prints to stdout). returns number of models or -1 on error */
 int        llm_list_models(const char *host, int port, char *first_name, size_t first_cap);
-void       llm_build_system_prompt(strbuf *sb, const char *lang, int screen_w, int figure_h_px);
+void       llm_build_system_prompt(strbuf *sb, const llm_config *cfg);
 
 #endif

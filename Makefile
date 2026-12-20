@@ -18,7 +18,7 @@ BIN     = ai-desktop-roommate
 
 ifeq ($(PLATFORM),x11)
   SRC_PLAT = src/platform_x11.c
-  LIBS = $(shell pkg-config --libs cairo x11 xext) -lm -pthread
+  LIBS = $(shell pkg-config --libs cairo x11 xext) -lm -pthread -ldl
   CFLAGS += $(shell pkg-config --cflags cairo x11 xext)
 endif
 

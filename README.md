@@ -22,6 +22,10 @@ make
 Weitere Optionen: `./ai-desktop-roommate --help` (u. a. `--lang en`, `--scale`, `--offline`, `--dump`).
 `--chat` (oder `--log`) gibt die Unterhaltung im Terminal aus (`Ich: ...` / `Pet: ...` / `Pet (denkt): ...`).
 
+**Bildschirme:** Standardmäßig lebt das Pet nur auf dem Hauptbildschirm. `--screen list` zeigt die erkannten Monitore,
+`--screen 2` (Nummer) oder `--screen <Name>` wählt einen aus, `--screen all` bzw. `--screen-wall` spannt die Szene über alle
+Monitore. Im Wall-Modus erklärt der Systemprompt dem LLM, welcher Prozentbereich zu welchem Monitor gehört.
+
 ## Bedienung
 
 | Aktion | Wirkung |

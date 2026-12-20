@@ -36,12 +36,24 @@ typedef struct {
 typedef struct {
     int   force_override;   /* use override-redirect (no window manager involvement) */
     int   force_opaque;     /* no ARGB visual (debug) */
-    int   monitor;          /* -1 = primary / whole screen */
+    char  screen[40];       /* "" / "primary": primary monitor, "all" / "wall": span all monitors,
+                               "1".."n": monitor number (as printed by --screen list), or a monitor name (e.g. DP-1) */
 } plat_opts;
+
+typedef struct {
+    char  name[32];
+    int   x, y, w, h;       /* global desktop coordinates (or surface-relative for plat_surface_monitors) */
+    bool  primary;
+} plat_monitor;
+
+/* enumerates the monitors without creating a window; returns the count (0 if unknown) */
+int  plat_list_monitors(plat_monitor *out, int max);
 
 typedef struct plat plat;
 
 plat       *plat_create(const plat_opts *opts);
+/* monitors that lie inside the drawing surface, coordinates relative to the surface */
+int  plat_surface_monitors(const plat *p, plat_monitor *out, int max);
 void        plat_destroy(plat *p);
 const char *plat_name(void);
 /* size/position of the drawing surface (screen pixel coordinates == surface coordinates) */

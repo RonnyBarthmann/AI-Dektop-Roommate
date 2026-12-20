@@ -104,3 +104,4 @@ Wichtige Entscheidungen:
 * GNOME/Wayland: `XQueryPointer` liefert nur Positionen über XWayland-Fenstern → Maus-Nähe dort eingeschränkt.
 * Ohne Compositor (z. B. nacktes Xvfb) ist ARGB-Transparenz nicht möglich.
 * Push nach GitHub: Claude-App muss für das Repo installiert sein (sonst nur lokale Commits).
+- [x] Multi-Monitor: --screen N|name|all|list, --screen-wall, Monitor-Layout im Prompt
