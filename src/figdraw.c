@@ -693,9 +693,9 @@ void figure_draw(cairo_t *cr, figure *f)
     }
 
     draw_tails_back(cr, f);
-    draw_arm(cr, f, 0);
-    draw_leg(cr, f, 0);
+    draw_arm(cr, f, 1);
     draw_leg(cr, f, 1);
+    draw_leg(cr, f, 0);
     draw_torso(cr, f);
     /* neck */
     {
@@ -706,7 +706,7 @@ void figure_draw(cairo_t *cr, figure *f)
     }
     draw_accessories_body(cr, f);
     draw_head(cr, f);
-    draw_arm(cr, f, 1);
+    draw_arm(cr, f, 0);
 
     if (f->emo == EMO_SLEEPY && figure_is_lying(f)) draw_zzz(cr, f);
 }

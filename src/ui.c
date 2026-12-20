@@ -213,7 +213,8 @@ static void draw_bubble(ui_state *u, world *w, cairo_t *cr)
     if (!w->bub.active && !thinking_only) return;
 
     const figure *f = &w->fig;
-    set_font(cr, FONT_SIZE, false);
+    float bs = clampf(f->scale / 1.4f, 0.5f, 3.0f);     /* follows --scale */
+    set_font(cr, FONT_SIZE * bs, false);
     wline lines[MAX_LINES];
     int n;
     char dots[8] = "...";
@@ -222,18 +223,18 @@ static void draw_bubble(ui_state *u, world *w, cairo_t *cr)
         for (int i = 0; i < 3; i++) dots[i] = i < k ? '.' : ' ';
         dots[3] = 0;
         str_copy(lines[0].text, sizeof lines[0].text, "...");
-        lines[0].w = 40;
+        lines[0].w = 40 * bs;
         n = 1;
     } else {
-        n = wrap_text(cr, w->bub.text, BUBBLE_MAX_W, lines);
+        n = wrap_text(cr, w->bub.text, BUBBLE_MAX_W * bs, lines);
     }
     float tw = 0;
     for (int i = 0; i < n; i++) tw = fmaxf(tw, lines[i].w);
-    float lh = 23.0f, padx = 14.0f, pady = 10.0f;
-    float bw = tw + padx * 2, bh = (float)n * lh + pady * 2 - 4;
-    float hx = f->sk.head.x, hy = f->sk.head.y - 34.0f * f->scale - 14.0f;
+    float lh = 23.0f * bs, padx = 14.0f * bs, pady = 10.0f * bs;
+    float bw = tw + padx * 2, bh = (float)n * lh + pady * 2 - 4.0f * bs;
+    float hx = f->sk.head.x, hy = f->sk.head.y - 34.0f * f->scale - 14.0f * bs;
     float bx = hx - bw * 0.35f;
-    float by = hy - bh - 12.0f;
+    float by = hy - bh - 12.0f * bs;
     /* stay on screen */
     bx = clampf(bx, 6.0f, (float)w->sw - bw - 6.0f);
     bool below = false;
@@ -254,7 +255,7 @@ static void draw_bubble(ui_state *u, world *w, cairo_t *cr)
     cairo_fill(cr);
 
     bool think = w->bub.active && w->bub.think;
-    round_rect(cr, bx, by, bw, bh, 14);
+    round_rect(cr, bx, by, bw, bh, 14 * bs);
     if (think) cairo_set_source_rgba(cr, 0.93, 0.95, 1.0, 0.97 * alpha);
     else cairo_set_source_rgba(cr, 1, 1, 1, 0.98 * alpha);
     cairo_fill_preserve(cr);
@@ -300,17 +301,17 @@ static void draw_bubble(ui_state *u, world *w, cairo_t *cr)
     }
 
     /* text */
-    set_font(cr, FONT_SIZE, false);
+    set_font(cr, FONT_SIZE * bs, false);
     cairo_set_source_rgba(cr, 0.12, 0.10, 0.14, alpha);
     for (int i = 0; i < n; i++) {
         float x = bx + padx + (tw - lines[i].w) * 0.5f;
-        cairo_move_to(cr, x, by + pady + 12.0f + (float)i * lh);
+        cairo_move_to(cr, x, by + pady + 12.0f * bs + (float)i * lh);
         cairo_show_text(cr, thinking_only ? dots : lines[i].text);
     }
     cairo_restore(cr);
 
     u->bubble_visible = true;
-    u->bubble_rect = (irect){ (int)bx - 4, (int)(fminf(by, hy) - 24.0f), (int)bw + 10, (int)(bh + 70.0f) };
+    u->bubble_rect = (irect){ (int)bx - 4, (int)(fminf(by, hy) - 24.0f * bs), (int)bw + 10, (int)(bh + 70.0f * bs) };
 }
 
 static void draw_chat(ui_state *u, world *w, cairo_t *cr)

@@ -7,7 +7,7 @@
 
 /* ---------- joints ---------- */
 /* Angle convention (facing right): 0 = limb points straight down, positive = towards +x (forward).
- * Index [0] = far limb (screen-right when facing right), [1] = near limb (screen-left, drawn last). Facing left mirrors everything. */
+ * Index [0] = near limb (screen-left when facing right, drawn last), [1] = far limb (facing side, drawn first). Facing left mirrors everything. */
 enum {
     J_ROOT,            /* whole body rotation around the pelvis, + = head towards +x (lying down: pi/2) */
     J_TORSO,           /* torso lean, + = forward */
