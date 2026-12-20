@@ -257,6 +257,29 @@ static void finish_petting(app *a, bool force_report)
     a->pet_reported = false;
 }
 
+static void update_hover(app *a, int x, int y)
+{
+    world *w = &a->w;
+    /* hover: tooltip with name and info for props (the figure has priority) */
+    {
+        body_part hp = figure_hit(&w->fig, (float)x, (float)y);
+        prop *hv = hp == PART_NONE ? prop_at(a, (float)x, (float)y) : NULL;
+        if (hv && !a->ui.menu_open) {
+            if (strcmp(a->hover_prop, hv->name) != 0 || !a->ui.tip_on) {
+                char info[120];
+                world_prop_info(w, hv, a->opt.lang, info, sizeof info);
+                ui_show_tip(&a->ui, x, y, hv->name, info, 0);
+                str_copy(a->hover_prop, sizeof a->hover_prop, hv->name);
+            } else {
+                a->ui.tip_x = x; a->ui.tip_y = y;
+            }
+        } else if (a->hover_prop[0]) {
+            a->hover_prop[0] = 0;
+            if (a->ui.tip_until == 0) ui_hide_tip(&a->ui);
+        }
+    }
+}
+
 static void on_move(app *a, int x, int y)
 {
     world *w = &a->w;
@@ -277,24 +300,7 @@ static void on_move(app *a, int x, int y)
         return;
     }
     if (a->pressing || a->press_prop[0]) return;
-    /* hover: tooltip with name and info for props (the figure has priority) */
-    {
-        body_part hp = figure_hit(&w->fig, (float)x, (float)y);
-        prop *hv = hp == PART_NONE ? prop_at(a, (float)x, (float)y) : NULL;
-        if (hv && !a->ui.menu_open) {
-            if (strcmp(a->hover_prop, hv->name) != 0 || !a->ui.tip_on) {
-                char info[120];
-                world_prop_info(w, hv, a->opt.lang, info, sizeof info);
-                ui_show_tip(&a->ui, x, y, hv->name, info, 0);
-                str_copy(a->hover_prop, sizeof a->hover_prop, hv->name);
-            } else {
-                a->ui.tip_x = x; a->ui.tip_y = y;
-            }
-        } else if (a->hover_prop[0]) {
-            a->hover_prop[0] = 0;
-            if (a->ui.tip_until == 0) ui_hide_tip(&a->ui);
-        }
-    }
+    update_hover(a, x, y);
     body_part part = figure_hit(&w->fig, (float)x, (float)y);
     if (part == PART_HEAD || part == PART_BODY) {
         if (part != a->pet_part) { finish_petting(a, false); a->pet_part = part; a->pet_last = v2((float)x, (float)y); }
@@ -891,6 +897,8 @@ static int run_desktop(options *o, const char *host, int port)
         if (plat_pointer(a.pl, &px, &py, &btn) && !a.dragging) {
             a.w.mouse = v2((float)px, (float)py);
             a.w.mouse_valid = true;
+            /* the input shape hides pointer events over transparent areas, so re-check hover by polling */
+            if (!a.prop_dragging && !a.pressing && !a.press_prop[0]) update_hover(&a, px, py);
         }
         app_tick(&a, t);
         world_update(&a.w, dt);
